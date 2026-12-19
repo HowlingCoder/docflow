@@ -11,11 +11,12 @@
     "start": "func start"
   },
   "dependencies": {
-    "@azure/functions": "^4.17.1"
+    "@azure/data-tables": "^13.3.2",
+    "@azure/functions": "^4.17.1",
+    "durable-functions": "^3.7.0"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
     "typescript": "^5.9.0"
-    
   }
 }
