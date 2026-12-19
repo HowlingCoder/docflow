@@ -1,0 +1,38 @@
+# Local dev only. Passwords/keys below are well-known emulator defaults, not real secrets.
+services:
+  azurite:
+    image: mcr.microsoft.com/azure-storage/azurite
+    command: azurite --blobHost 0.0.0.0 --queueHost 0.0.0.0 --tableHost 0.0.0.0 --skipApiVersionCheck
+    ports:
+      - "10000:10000" # blob
+      - "10001:10001" # queue
+      - "10002:10002" # table
+    volumes:
+      - azurite-data:/data
+
+  sqledge:
+    # Backing store required by the Service Bus emulator
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: "LocalDev#Passw0rd"
+    networks: [sb]
+
+  servicebus:
+    image: mcr.microsoft.com/azure-messaging/servicebus-emulator:latest
+    depends_on: [sqledge]
+    ports:
+      - "5672:5672" # AMQP
+    environment:
+      ACCEPT_EULA: "Y"
+      SQL_SERVER: sqledge
+      MSSQL_SA_PASSWORD: "LocalDev#Passw0rd"
+    volumes:
+      - ./emulator/servicebus-config.json:/ServiceBus_Emulator/ConfigFiles/Config.json:ro
+    networks: [sb]
+
+volumes:
+  azurite-data:
+
+networks:
+  sb:
