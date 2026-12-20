@@ -1,6 +1,12 @@
 import { app, EventGridEvent, InvocationContext } from "@azure/functions";
 import * as df from "durable-functions";
-import { InvoiceData, InvoiceStatus, InvoiceValidationResult } from "../types";
+import {
+  InvoiceApprovalEvent,
+  InvoiceData,
+  InvoiceStatus,
+  InvoiceValidationResult,
+  InvoiceWorkflowInput,
+} from "../types";
 import { TableClient } from "@azure/data-tables";
 
 const table = TableClient.fromConnectionString(
@@ -78,17 +84,48 @@ df.app.activity("saveStatus", {
 df.app.orchestration(
   "invoiceOrchestrator",
   function* (context: df.OrchestrationContext) {
-    const invoiceId = context.df.getInput<string>();
+    const { invoiceId, approvalTimeoutMinutes } =
+      context.df.getInput<InvoiceWorkflowInput>();
     const data = yield context.df.callActivity("extractData", invoiceId);
     const result: InvoiceValidationResult = yield context.df.callActivity(
       "validateInvoice",
       data,
     );
 
+    const needsApproval = result.valid && result.needsApproval;
+    const validationStatus = !result.valid
+      ? InvoiceStatus.Invalid
+      : needsApproval
+        ? InvoiceStatus.AwaitingApproval
+        : InvoiceStatus.Validated;
     yield context.df.callActivity("saveStatus", {
       invoiceId,
-      status: result.valid ? InvoiceStatus.Validated : InvoiceStatus.Invalid,
+      status: validationStatus,
     });
+
+    if (needsApproval) {
+      const deadline = new Date(context.df.currentUtcDateTime);
+      deadline.setMinutes(deadline.getMinutes() + approvalTimeoutMinutes);
+
+      const approvalEvent = context.df.waitForExternalEvent("InvoiceApproval");
+      const timeout = context.df.createTimer(deadline);
+      const winner = yield context.df.Task.any([approvalEvent, timeout]);
+
+      let finalStatus: InvoiceStatus = InvoiceStatus.TimedOut;
+      if (winner === approvalEvent) {
+        timeout.cancel();
+        const decision = approvalEvent.result as InvoiceApprovalEvent;
+        finalStatus = decision.approved
+          ? InvoiceStatus.Approved
+          : InvoiceStatus.Rejected;
+      }
+
+      yield context.df.callActivity("saveStatus", {
+        invoiceId,
+        status: finalStatus,
+      });
+      return { ...result, finalStatus };
+    }
 
     return result;
   },
@@ -111,7 +148,12 @@ app.eventGrid("onBlobCreated", {
     if (existing?.runtimeStatus) return; // already started (event delivered twice)
 
     await client.startNew("invoiceOrchestrator", {
-      input: invoiceId,
+      input: {
+        approvalTimeoutMinutes: Number(
+          process.env.APPROVAL_TIMEOUT_MINUTES ?? 1440,
+        ),
+        invoiceId: invoiceId,
+      },
       instanceId: invoiceId,
     });
   },
