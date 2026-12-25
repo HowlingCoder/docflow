@@ -1,4 +1,4 @@
-import { app, EventGridEvent, InvocationContext } from "@azure/functions";
+import { app, EventGridEvent, InvocationContext, output } from "@azure/functions";
 import * as df from "durable-functions";
 import {
   InvoiceApprovalEvent,
@@ -81,6 +81,18 @@ df.app.activity("saveStatus", {
   },
 });
 
+const approvedTopic = output.serviceBusTopic({
+  connection: "SERVICE_BUS_CONNECTION",
+  topicName: "invoice-approved",
+});
+
+df.app.activity("publishApproved", {
+  extraOutputs: [approvedTopic],
+  handler: async (data: InvoiceData, context: InvocationContext) => {
+    context.extraOutputs.set(approvedTopic, data);
+  },
+});
+
 df.app.orchestration(
   "invoiceOrchestrator",
   function* (context: df.OrchestrationContext) {
@@ -118,6 +130,10 @@ df.app.orchestration(
         finalStatus = decision.approved
           ? InvoiceStatus.Approved
           : InvoiceStatus.Rejected;
+
+        if (finalStatus === InvoiceStatus.Approved) {
+          yield context.df.callActivity("publishApproved", data);
+        }
       }
 
       yield context.df.callActivity("saveStatus", {
@@ -125,6 +141,9 @@ df.app.orchestration(
         status: finalStatus,
       });
       return { ...result, finalStatus };
+    } else if (validationStatus === InvoiceStatus.Validated) {
+      yield context.df.callActivity("publishApproved", data);
+      
     }
 
     return result;
