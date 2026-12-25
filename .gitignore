@@ -4,3 +4,7 @@ dist/
 local.settings.json
 *.log
 .azure/
+
+# Local notes (cheat sheets etc.), only LEARNINGS.md is tracked
+docs/*
+!docs/LEARNINGS.md
