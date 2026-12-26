@@ -31,3 +31,27 @@ export interface InvoiceApprovalEvent {
   approved: boolean;
   reason?: string;
 }
+
+export type StepName =
+  | "uploaded"
+  | "thumbnailQueued"
+  | "thumbnailCreated"
+  | "announced"
+  | "extracted"
+  | "validated"
+  | "invalid"
+  | "awaitingApproval"
+  | "approved"
+  | "rejected"
+  | "timedOut"
+  | "published"
+  | "erpAttempt"
+  | "booked"
+  | "parked";
+
+export interface StepRecord {
+  step: StepName;
+  at: string;
+  deadline?: string; // only on awaitingApproval
+  attempt?: number; // only on erpAttempt
+}

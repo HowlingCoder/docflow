@@ -1,5 +1,6 @@
 import { app, InvocationContext } from "@azure/functions";
 import { InvoiceData } from "../types";
+import { recordStep } from "../steps";
 
 app.serviceBusTopic("erpMock", {
   connection: "SERVICE_BUS_CONNECTION",
@@ -7,6 +8,11 @@ app.serviceBusTopic("erpMock", {
   subscriptionName: "erp",
   handler: async (message: unknown, context: InvocationContext) => {
     const data = message as InvoiceData;
+
+    // written before a possible throw, so every try is visible
+    await recordStep(data.invoiceId, "erpAttempt", {
+      attempt: Number(context.triggerMetadata?.deliveryCount),
+    });
 
     if (data.invoiceId.startsWith("erpfail")) {
       await new Promise((resolve) => setTimeout(resolve, 1000));
@@ -16,6 +22,7 @@ app.serviceBusTopic("erpMock", {
     context.log(
       `ERP received invoice ${data.invoiceId}, amount ${data.amount}`,
     );
+    await recordStep(data.invoiceId, "booked");
   },
 });
 
@@ -26,5 +33,6 @@ app.serviceBusTopic("erpDeadLetter", {
   handler: async (message: unknown, context: InvocationContext) => {
     const data = message as InvoiceData;
     context.warn(`Dead letter: invoice ${data.invoiceId}`);
+    await recordStep(data.invoiceId, "parked");
   },
 });

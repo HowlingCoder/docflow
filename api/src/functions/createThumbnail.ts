@@ -1,4 +1,5 @@
 import { app, input, InvocationContext, output } from "@azure/functions";
+import { recordStep } from "../steps";
 
 const pdfIn = input.storageBlob({
   path: "%INVOICE_CONTAINER%/{invoiceId}.pdf",
@@ -19,6 +20,9 @@ export async function createThumbnail(
 
   // We fake a thumbnail by writing a placeholder string to the output blob
   context.extraOutputs.set(thumbnailOut, Buffer.from("Hello"));
+
+  const { invoiceId } = queueItem as { invoiceId: string };
+  await recordStep(invoiceId, "thumbnailCreated");
 }
 
 app.storageQueue("createThumbnail", {

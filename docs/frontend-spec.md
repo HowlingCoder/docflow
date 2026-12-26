@@ -52,7 +52,7 @@ The frontend creates the id and sends a tiny generated placeholder as the body (
 
 - `approvalDeadline` is `null` unless the invoice is waiting.
 - `erpAttempt` carries `attempt` (1 to 10) and is updated in place.
-- `finished` is true after `booked`, `invalid`, `rejected`, `timedOut` or `parked`.
+- `finished` is true after `booked`, `invalid`, `rejected`, `timedOut` or `parked`, and only once `thumbnailCreated` is there too.
 - A 404 right after the start is normal. Treat it as "no steps yet".
 - A 409 on approval means the decision came too late. Keep polling, the steps tell the outcome.
 
@@ -193,7 +193,7 @@ There is no Event Grid emulator, so the dev server sends the event itself.
 
 ## 14. What the API still needs
 
-Not part of the frontend work. As of 26 December 2026 none of this is in the repo.
+Not part of the frontend work. As of 26 December 2026 the access keys, `GET /access`, the steps endpoint and records, the €480 amount and the id and body checks are in the repo. The rest of this list is still open.
 
 - `authLevel: "function"` instead of `"anonymous"` on every HTTP function. Azure then checks the code itself, no own login code.
 - `GET /access`, which only returns 204.

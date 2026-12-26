@@ -5,6 +5,7 @@ import {
   InvocationContext,
   output,
 } from "@azure/functions";
+import { recordStep } from "../steps";
 
 const ID_PATTERN =
   /^(low|high|broken|erpfail)-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -32,6 +33,9 @@ export async function uploadInvoice(
   if (buffer.byteLength > MAX_BODY_BYTES) {
     return { status: 413, jsonBody: { message: "Body too large" } };
   }
+
+  await recordStep(invoiceId, "uploaded");
+  await recordStep(invoiceId, "thumbnailQueued");
 
   context.extraOutputs.set(blobOut, buffer);
   context.extraOutputs.set(queueOut, { invoiceId });
