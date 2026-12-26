@@ -1,10 +1,14 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
   import LineMap from './components/LineMap.svelte'
   import Sidebar from './components/Sidebar.svelte'
   import { access, restoreAccess } from './lib/access.svelte'
-  import { run, snapshot } from './lib/run.svelte'
+  import { restoreRun, run, snapshot } from './lib/run.svelte'
 
   restoreAccess()
+  $effect(() => {
+    if (access.signedIn) untrack(restoreRun)
+  })
   const current = $derived(snapshot())
 </script>
 

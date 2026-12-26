@@ -50,7 +50,7 @@ export const invoiceNames: Record<ScenarioId, { name: string; amount: string }> 
   erpfail: { name: 'ERP is down', amount: '€480' },
 }
 
-export type TextId = StationId | 'erpRetry' | 'booked' | 'invalid' | 'rejected' | 'timedOut'
+export type TextId = StationId | 'erpRetry' | 'approved' | 'booked' | 'invalid' | 'rejected' | 'timedOut'
 
 export const popoverTexts: Record<TextId, { what: string; why: string }> = {
   upload: {
@@ -76,6 +76,10 @@ export const popoverTexts: Record<TextId, { what: string; why: string }> = {
   approval: {
     what: 'The workflow sleeps until you decide.',
     why: 'No code runs while it waits, so waiting costs almost nothing. Other invoices just pass by.',
+  },
+  approved: {
+    what: 'Approved. The workflow wakes up.',
+    why: 'Your decision was the event it was waiting for.',
   },
   handover: {
     what: 'The invoice is handed over as a message.',

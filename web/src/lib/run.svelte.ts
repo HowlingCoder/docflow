@@ -10,6 +10,9 @@ const MIN_VISIBLE_MS = 1500
 const RETRY_VISIBLE_MS = 500
 const STUCK_MS = 60_000
 const TICK_MS = 100
+const STAGGER_MS = 1900
+const KEY = 'docflow.run'
+const ALL_FOUR: ScenarioId[] = ['high', 'low', 'broken', 'erpfail']
 
 const STUCK = 'This run did not finish. You can start a new one.'
 const LIMIT = 'Too many runs right now. Please try again later.'
@@ -24,11 +27,24 @@ interface Frame {
   tone: Tone
   /** Set during ERP retries, shown below the station. */
   retry?: boolean
+  /** When the API recorded the step behind this frame. */
+  at: string
+}
+
+export interface PastStep {
+  station: StationId
+  /** Only where the station name does not say enough. */
+  note?: string
+  /** Real time since the upload, without the pauses of the playback. */
+  after: string
 }
 
 export interface Invoice extends Frame {
   scenario: ScenarioId
+  history: PastStep[]
 }
+
+export type ThumbnailAt = 'upload' | 'queue' | 'thumbnail'
 
 export interface Approval {
   invoiceId: string
@@ -40,14 +56,21 @@ export interface Approval {
 export interface Snapshot {
   approval?: Approval
   invoices: Invoice[]
-  selected: ScenarioId
-  thumbnail?: 'queue' | 'thumbnail'
+  selected: ScenarioId | null
+  /** Invoices whose way was shown to the end. */
+  done: number
+  total: number
+  thumbnails: { scenario: ScenarioId; station: ThumbnailAt }[]
 }
 
 /** One invoice: what the API reported and how much of it was shown. */
 interface Track {
   scenario: ScenarioId
   invoiceId: string
+  /** The start call went out. */
+  sent: boolean
+  /** After a reload the first answer is shown at once, without playback. */
+  catchUp: boolean
   steps: Step[]
   /** ERP attempt numbers as the polls saw them. The API only keeps the latest one. */
   attempts: number[]
@@ -66,6 +89,7 @@ export const run = $state({
   number: 0,
   active: false,
   notice: '',
+  selected: null as ScenarioId | null,
   now: Date.now(),
   tracks: [] as Track[],
 })
@@ -80,31 +104,32 @@ const passPhases: Partial<Record<StationId, string>> = {
   book: 'Booking',
 }
 
-function passing(station: StationId): Frame {
-  return { station, text: station, phase: passPhases[station]!, tone: 'moving' }
+function passing(station: StationId, at: string): Frame {
+  return { station, text: station, phase: passPhases[station]!, tone: 'moving', at }
 }
 
 function frame(step: Step, station: StationId, scenario: ScenarioId, attempt: number): Frame {
+  const { at } = step
   switch (step.step) {
     case 'invalid':
-      return { station, text: 'invalid', phase: 'Invalid', tone: 'stopped' }
+      return { station, text: 'invalid', phase: 'Invalid', tone: 'stopped', at }
     case 'awaitingApproval':
-      return { station, text: 'approval', phase: 'Waiting', tone: 'waiting' }
+      return { station, text: 'approval', phase: 'Waiting', tone: 'waiting', at }
     case 'approved':
-      return { station, text: 'approval', phase: 'Approved', tone: 'moving' }
+      return { station, text: 'approved', phase: 'Approved', tone: 'moving', at }
     case 'rejected':
-      return { station, text: 'rejected', phase: 'Rejected', tone: 'stopped' }
+      return { station, text: 'rejected', phase: 'Rejected', tone: 'stopped', at }
     case 'timedOut':
-      return { station, text: 'timedOut', phase: 'Too late', tone: 'stopped' }
+      return { station, text: 'timedOut', phase: 'Too late', tone: 'stopped', at }
     case 'erpAttempt':
-      if (scenario !== 'erpfail' && attempt === 1) return passing(station)
-      return { station, text: 'erpRetry', phase: `Try ${attempt} of 10`, tone: 'moving', retry: true }
+      if (scenario !== 'erpfail' && attempt === 1) return passing(station, at)
+      return { station, text: 'erpRetry', phase: `Try ${attempt} of 10`, tone: 'moving', retry: true, at }
     case 'booked':
-      return { station, text: 'booked', phase: 'Booked', tone: 'booked' }
+      return { station, text: 'booked', phase: 'Booked', tone: 'booked', at }
     case 'parked':
-      return { station, text: 'parked', phase: 'Parked', tone: 'stopped' }
+      return { station, text: 'parked', phase: 'Parked', tone: 'stopped', at }
     default:
-      return passing(station)
+      return passing(station, at)
   }
 }
 
@@ -117,7 +142,7 @@ function frames(track: Track): Frame[] {
       const next = route.indexOf(station)
       if (next < 0) continue // side line
       for (const between of route.slice(position + 1, next)) {
-        if (!optionalStations.includes(between)) result.push(passing(between))
+        if (!optionalStations.includes(between)) result.push(passing(between, step.at))
       }
       // One frame for every observed ERP attempt, one for every other step.
       const attempts = step.step === 'erpAttempt' ? track.attempts : [1]
@@ -128,19 +153,32 @@ function frames(track: Track): Frame[] {
   return result
 }
 
-function thumbnailFrames(track: Track): ('queue' | 'thumbnail')[] {
+function thumbnailFrames(track: Track): ThumbnailAt[] {
   const has = (name: Step['step']) => track.steps.some((s) => s.step === name)
-  if (has('thumbnailCreated')) return ['queue', 'thumbnail']
-  return has('thumbnailQueued') ? ['queue'] : []
+  if (has('thumbnailCreated')) return ['upload', 'queue', 'thumbnail']
+  return has('thumbnailQueued') ? ['upload', 'queue'] : []
+}
+
+/** The stations an invoice has been shown at, with the last ERP attempt only. */
+function history(track: Track, all: Frame[]): PastStep[] {
+  const start = Date.parse(track.steps[0]?.at ?? '')
+  const shown = all.slice(0, track.shown + 1)
+  return shown
+    .filter((f, i) => !(f.retry && shown[i + 1]?.retry))
+    .map((f) => ({
+      station: f.station,
+      note: f.tone !== 'moving' || f.retry || f.text === 'approved' ? f.phase : undefined,
+      after: `+${((Date.parse(f.at) - start) / 1000).toFixed(1)} s`,
+    }))
 }
 
 export function snapshot(): Snapshot | null {
   if (!run.tracks.length) return null
   const invoices = run.tracks.flatMap((track) => {
-    const current = frames(track)[track.shown]
-    return current ? [{ scenario: track.scenario, ...current }] : []
+    const all = frames(track)
+    const current = all[track.shown]
+    return current ? [{ scenario: track.scenario, ...current, history: history(track, all) }] : []
   })
-  const first = run.tracks[0]
   const waiting = run.tracks.find((t) => frames(t)[t.shown]?.tone === 'waiting')
   return {
     approval: waiting && {
@@ -149,8 +187,13 @@ export function snapshot(): Snapshot | null {
       closed: waiting.decided || !waiting.deadline,
     },
     invoices,
-    selected: first.scenario,
-    thumbnail: thumbnailFrames(first)[first.thumbShown],
+    selected: run.selected,
+    done: run.tracks.filter(isDone).length,
+    total: run.tracks.length,
+    thumbnails: run.tracks.flatMap((track) => {
+      const station = thumbnailFrames(track)[track.thumbShown]
+      return station ? [{ scenario: track.scenario, station }] : []
+    }),
   }
 }
 
@@ -162,20 +205,47 @@ function timeLeft(deadline: string): string {
   return hours ? `${hours}:${pad(minutes)}:${pad(seconds % 60)}` : `${minutes}:${pad(seconds % 60)}`
 }
 
+function isDone(track: Track): boolean {
+  return (
+    track.finished &&
+    track.shown === frames(track).length - 1 &&
+    track.thumbShown === thumbnailFrames(track).length - 1
+  )
+}
+
+interface Saved {
+  choice: ChoiceId
+  selected: ScenarioId | null
+  tracks: Pick<Track, 'scenario' | 'invoiceId' | 'sent'>[]
+}
+
+function save() {
+  const saved: Saved = {
+    choice: run.choice!,
+    selected: run.selected,
+    tracks: run.tracks.map(({ scenario, invoiceId, sent }) => ({ scenario, invoiceId, sent })),
+  }
+  sessionStorage.setItem(KEY, JSON.stringify(saved))
+}
+
 let ticker: ReturnType<typeof setInterval> | undefined
 
 /** Shows the next frame once the current one was visible long enough. */
 function tick() {
   const now = Date.now()
   run.now = now
-  let done = true
   for (const track of run.tracks) {
     // Waiting for a person does not count as stuck.
     if (track.deadline && now < Date.parse(track.deadline)) track.lastNewsAt = now
-    if (!track.finished && now - track.lastNewsAt >= STUCK_MS) {
-      run.notice = STUCK
-      return stop()
-    }
+  }
+  // Stuck only if none of the unfinished invoices has moved or is waiting.
+  const open = run.tracks.filter((t) => !t.finished)
+  if (open.length && open.every((t) => now - t.lastNewsAt >= STUCK_MS)) {
+    run.notice = STUCK
+    return stop()
+  }
+
+  for (const track of run.tracks) {
     const all = frames(track)
     const length = all.length
     const hold = all[track.shown]?.retry ? RETRY_VISIBLE_MS : MIN_VISIBLE_MS
@@ -188,9 +258,8 @@ function tick() {
       track.thumbShown += 1
       track.thumbShownAt = now
     }
-    done &&= track.finished && track.shown === length - 1 && track.thumbShown === thumbLength - 1
   }
-  if (done) stop()
+  if (run.tracks.every(isDone)) stop()
 }
 
 function stop() {
@@ -203,6 +272,7 @@ export function resetRun() {
   run.choice = null
   run.tracks = []
   run.notice = ''
+  sessionStorage.removeItem(KEY)
 }
 
 /** Ends a run that never got going. */
@@ -210,6 +280,7 @@ function abort(notice = '') {
   stop()
   run.tracks = []
   run.notice = notice
+  sessionStorage.removeItem(KEY)
 }
 
 function unauthorized() {
@@ -227,6 +298,12 @@ function update(track: Track, progress: Progress) {
   track.steps = steps
   track.deadline = progress.approvalDeadline
   track.finished = progress.finished
+  if (track.catchUp) {
+    track.catchUp = false
+    track.shown = frames(track).length - 1
+    track.thumbShown = thumbnailFrames(track).length - 1
+    track.shownAt = track.thumbShownAt = Date.now()
+  }
 }
 
 export async function sendDecision(invoiceId: string, approved: boolean) {
@@ -245,60 +322,104 @@ export async function sendDecision(invoiceId: string, approved: boolean) {
   }
 }
 
-async function follow(number: number, track: Track) {
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+/** Starts one invoice, unless that already happened, and polls it until it is finished. */
+async function follow(number: number, track: Track, delay: number) {
   const current = () => run.number === number && run.active
-  try {
-    const response = await withColdStartHint(startInvoice(track.invoiceId, access.code))
+
+  if (!track.sent) {
+    await sleep(delay)
     if (!current()) return
-    if (response.status === 401) return unauthorized()
-    if (response.status === 429) return abort(LIMIT)
-    if (response.status !== 202) return abort()
-  } catch {
-    if (current()) abort()
-    return
+    track.sent = true
+    track.lastNewsAt = Date.now()
+    save()
+    try {
+      const response = await withColdStartHint(startInvoice(track.invoiceId, access.code))
+      if (!current()) return
+      if (response.status === 401) return unauthorized()
+      if (response.status === 429) return abort(LIMIT)
+      if (response.status !== 202) return abort()
+    } catch {
+      if (current()) abort()
+      return
+    }
   }
 
   while (current() && !track.finished) {
-    await new Promise((resolve) => setTimeout(resolve, POLL_MS))
+    // A restored invoice asks right away, once.
+    if (!track.catchUp) await sleep(POLL_MS)
     if (!current()) return
     try {
       const response = await getSteps(track.invoiceId, access.code)
       if (!current()) return
       if (response.status === 401) return unauthorized()
-      if (!response.ok) continue // 404 right after the start: no steps yet
-      const progress: Progress = await response.json()
-      if (!current()) return
-      update(track, progress)
+      if (response.ok) {
+        const progress: Progress = await response.json()
+        if (!current()) return
+        update(track, progress)
+        continue
+      }
+      // 404 right after the start: no steps yet.
     } catch {
       // A lost poll is repeated a second later.
     }
+    if (track.catchUp) await sleep(POLL_MS)
   }
 }
 
-export function startRun(scenario: ScenarioId) {
-  if (run.active) return
+function newTrack(scenario: ScenarioId, invoiceId: string, sent: boolean): Track {
+  return {
+    scenario,
+    invoiceId,
+    sent,
+    catchUp: sent,
+    steps: [],
+    attempts: [],
+    deadline: null,
+    decided: false,
+    lastNewsAt: Date.now(),
+    finished: false,
+    shown: -1,
+    shownAt: 0,
+    thumbShown: -1,
+    thumbShownAt: 0,
+  }
+}
+
+function begin(choice: ChoiceId, selected: ScenarioId | null, tracks: Track[]) {
   run.number += 1
-  run.choice = scenario
+  run.choice = choice
+  run.selected = selected
   run.active = true
   run.notice = ''
-  run.tracks = [
-    {
-      scenario,
-      invoiceId: `${scenario}-${crypto.randomUUID()}`,
-      steps: [],
-      attempts: [],
-      deadline: null,
-      decided: false,
-      lastNewsAt: Date.now(),
-      finished: false,
-      shown: -1,
-      shownAt: 0,
-      thumbShown: -1,
-      thumbShownAt: 0,
-    },
-  ]
+  run.tracks = tracks
   clearInterval(ticker)
   ticker = setInterval(tick, TICK_MS)
-  // The array element is the reactive proxy, the object literal above is not.
-  void follow(run.number, run.tracks[0])
+  save()
+  // The array elements are the reactive proxies, the objects passed in are not.
+  let unsent = 0
+  for (const track of run.tracks) void follow(run.number, track, track.sent ? 0 : unsent++ * STAGGER_MS)
+}
+
+export function startRun(choice: ChoiceId) {
+  if (run.active) return
+  const scenarios = choice === 'all' ? ALL_FOUR : [choice]
+  const tracks = scenarios.map((s) => newTrack(s, `${s}-${crypto.randomUUID()}`, false))
+  // With four invoices nothing is followed until one is picked.
+  begin(choice, choice === 'all' ? null : choice, tracks)
+}
+
+export function selectInvoice(scenario: ScenarioId) {
+  run.selected = run.selected === scenario ? null : scenario
+  save()
+}
+
+/** Continues the run that was going on before a reload. */
+export function restoreRun() {
+  const stored = sessionStorage.getItem(KEY)
+  if (!stored || run.tracks.length) return
+  const saved: Saved = JSON.parse(stored)
+  const tracks = saved.tracks.map((t) => newTrack(t.scenario, t.invoiceId, t.sent))
+  begin(saved.choice, saved.selected, tracks)
 }
