@@ -37,7 +37,7 @@
       title: invoice
         ? `${invoiceNames[invoice.scenario].name} · ${invoiceNames[invoice.scenario].amount}`
         : station(id).name,
-      waiting: approval,
+      approval: approval ? snapshot?.approval : undefined,
       stacked: invoices.filter((i) => i.station === id).length,
     }
   })

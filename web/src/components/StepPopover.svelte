@@ -1,5 +1,6 @@
 <script lang="ts">
   import { MAP_HEIGHT, MAP_WIDTH, type Station } from '../lib/map'
+  import { sendDecision, type Approval } from '../lib/run.svelte'
   import { popoverTexts, type TextId } from '../lib/scenarios'
 
   interface Props {
@@ -7,12 +8,12 @@
     text: TextId
     title: string
     /** Set while an invoice waits at this station: shows the decision buttons. */
-    waiting: boolean
+    approval?: Approval
     /** Invoices stacked at the station, so the popover stays above them. */
     stacked: number
   }
 
-  let { station, text, title, waiting, stacked }: Props = $props()
+  let { station, text, title, approval, stacked }: Props = $props()
 
   const WIDTH = 300
   const left = $derived(Math.min(Math.max(station.x - WIDTH / 2, 8), MAP_WIDTH - WIDTH - 8))
@@ -30,21 +31,26 @@
   <p class="mt-1 font-semibold">{popoverTexts[text].what}</p>
   <p class="mt-1 text-sm text-slate-600 dark:text-slate-400">{popoverTexts[text].why}</p>
 
-  {#if waiting}
+  {#if approval}
     <div class="mt-3 flex items-center gap-2">
-      <!-- Disabled until stage 3. -->
       <button
-        disabled
+        disabled={approval.closed}
+        onclick={() => sendDecision(approval.invoiceId, true)}
         class="disabled:opacity-50 rounded-md bg-slate-900 px-3 py-1.5 font-semibold text-white dark:bg-slate-100 dark:text-slate-900"
         type="button">Approve</button
       >
       <button
-        disabled
+        disabled={approval.closed}
+        onclick={() => sendDecision(approval.invoiceId, false)}
         class="rounded-md border border-slate-400 px-3 py-1.5 font-semibold disabled:opacity-50 dark:border-slate-600"
         type="button"
       >
         Reject
       </button>
+      {#if approval.timeLeft}
+        <!-- Not announced every second. -->
+        <span class="ml-auto text-sm text-slate-600 dark:text-slate-400" aria-live="off">{approval.timeLeft} left</span>
+      {/if}
     </div>
   {/if}
 </div>

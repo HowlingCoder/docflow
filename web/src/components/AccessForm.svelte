@@ -1,5 +1,6 @@
 <script lang="ts">
   import { access, signIn } from '../lib/access.svelte'
+  import ColdStartHint from './ColdStartHint.svelte'
 
   let code = $state('')
 
@@ -32,4 +33,5 @@
   >
     Open demo
   </button>
+  <ColdStartHint />
 </form>

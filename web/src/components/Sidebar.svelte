@@ -3,6 +3,7 @@
   import { run, startRun, type Snapshot } from '../lib/run.svelte'
   import { scenarios, type ChoiceId } from '../lib/scenarios'
   import AccessForm from './AccessForm.svelte'
+  import ColdStartHint from './ColdStartHint.svelte'
   import ThemeSwitch from './ThemeSwitch.svelte'
 
   let { snapshot }: { snapshot: Snapshot | null } = $props()
@@ -10,7 +11,7 @@
   const current = $derived(scenarios.find((s) => s.id === run.choice))
 
   function phase(id: ChoiceId): string | undefined {
-    if (id !== run.choice || id === 'all') return
+    if (id !== run.choice || id === 'all' || !run.tracks.length) return
     return snapshot?.invoices.find((i) => i.scenario === id)?.phase ?? 'Next up'
   }
 </script>
@@ -53,6 +54,13 @@
           {/if}
         </button>
       {/each}
+    </div>
+
+    <ColdStartHint />
+    <div role="status">
+      {#if run.notice}
+        <p class="font-medium">{run.notice}</p>
+      {/if}
     </div>
 
     <p class="text-sm text-slate-600 dark:text-slate-400">Click a station to see what it does.</p>

@@ -1,5 +1,6 @@
 // The access code: read from the link, check, keep, clear.
 import { checkAccess } from './api'
+import { withColdStartHint } from './coldStart.svelte'
 
 const KEY = 'docflow.code'
 const WRONG = 'This code does not work.'
@@ -16,7 +17,7 @@ export async function signIn(code: string) {
   access.error = ''
   try {
     // Header values must be printable ASCII, anything else cannot be a key.
-    const status = /^[\x21-\x7e]+$/.test(code) ? (await checkAccess(code)).status : 401
+    const status = /^[\x21-\x7e]+$/.test(code) ? (await withColdStartHint(checkAccess(code))).status : 401
     if (status === 204) {
       sessionStorage.setItem(KEY, code)
       access.code = code
