@@ -23,7 +23,8 @@ web/src/
   lib/run.svelte.ts       run state, polling, playback, session storage
   lib/scenarios.ts        scenarios, texts
   lib/map.ts              station positions, routes, step-to-station table
-  components/AccessForm.svelte, Sidebar.svelte, LineMap.svelte, StepPopover.svelte, ThemeSwitch.svelte
+  components/AccessForm.svelte, Sidebar.svelte, LineMap.svelte, StepPopover.svelte, ThemeSwitch.svelte,
+             InvoiceHistory.svelte, ColdStartHint.svelte
 ```
 
 ## 3. API contract
@@ -72,7 +73,7 @@ The frontend creates the id and sends a tiny generated placeholder as the body (
 
 Sidebar on the left (about 340 px), map on the right.
 
-**Sidebar, top to bottom:** name "DocFlow", what the current scenario is about (heading and one or two sentences), the five buttons, one hint line, theme switch.
+**Sidebar, top to bottom:** name "DocFlow", what the current scenario is about (heading and one or two sentences), the five buttons, one hint line, and at the bottom a note about the playback above the theme switch: "The pauses between stations are added so you can follow along. Azure is faster: after a reload you see where each invoice really is."
 
 **Access**
 - No route. One state decides what the sidebar shows: the access form or the scenarios.
@@ -86,16 +87,18 @@ Sidebar on the left (about 340 px), map on the right.
 **Buttons**
 - While a run is active, no new scenario can be started.
 - Each button shows the current phase of its invoice as a small label. "Send all four" shows "2 of 4 done".
-- During "Send all four", clicking one of the four selects that invoice. The popover then follows it. The large invoice is selected at the start.
+- During "Send all four", clicking one of the four selects that invoice and the popover follows it. A second click deselects it. Nothing is selected at the start.
 - Labels stay after the run until the next one starts.
 
 **Map**
 - Fixed drawing area of 1044 x 720 px, positions in section 6. SVG for the lines, HTML for stations, labels and invoices.
 - Invoices are small labels that slide between stations in 0.6 seconds. Several at one station stack upwards.
-- The thumbnail job is a small dot on the side line, running in parallel.
+- The thumbnail job is a small dot that travels from Upload along the side line, running in parallel. Each invoice has its own dot.
+- Hovering an invoice, or focusing it with the keyboard, lists the stations it has been shown at, each with the real time since the upload. Repeated ERP tries appear once. The popover is hidden meanwhile.
 
 **Popover**
-- Sits at the station of the selected invoice: above stations on the main line, below approval, parked and the thumbnail stations.
+- During "Send all four" without a selection it only opens by itself for an invoice that waits for approval, and shows "Approved" after the decision.
+- Sits at the station of the invoice it follows: above stations on the main line, below approval, parked and the thumbnail stations.
 - Shows which invoice it is, what happens now, and why.
 - At approval it also holds Approve, Reject and the time left, counted down from `approvalDeadline`.
 - Clicking a station shows that station's text instead. It goes back to the invoice when the invoice moves on, or when the station is clicked again.
@@ -135,7 +138,7 @@ The backend is often faster than anyone can read, so the map plays the real step
 4. If a step implies earlier stations that were not shown, pass through them in route order.
 5. Never move ahead of the API. No invented steps.
 6. A run is over when every invoice is `finished` and its queue is empty. Only then unlock the buttons.
-7. ERP attempts update the label at the station ("Try 4 of 10") without moving it.
+7. ERP attempts update the label at the station ("Try 4 of 10") without moving it. Every attempt a poll has returned is visible for about 0.5 seconds. Attempts no poll has seen are not made up.
 
 ## 8. Reload
 
@@ -193,7 +196,7 @@ There is no Event Grid emulator, so the dev server sends the event itself.
 
 ## 14. What the API still needs
 
-Not part of the frontend work. As of 26 December 2026 the access keys, `GET /access`, the steps endpoint and records, the €480 amount, the id and body checks and the hourly limit (100 starts, 429 above it) are in the repo. The rest of this list is still open.
+Not part of the frontend work. As of 26 December 2026 the access keys, `GET /access`, the steps endpoint and records, the €480 amount, the id and body checks, the hourly limit (100 starts, 429 above it) and the README note are in the repo. The rest of this list is still open.
 
 - `authLevel: "function"` instead of `"anonymous"` on every HTTP function. Azure then checks the code itself, no own login code.
 - `GET /access`, which only returns 204.
@@ -239,6 +242,7 @@ Stage 2 needs the steps and the access endpoint. Stage 5 needs all of section 14
 | Read data | The workflow reads supplier and amount. | Each step is stored, so the workflow can pick up where it left off after a crash. |
 | Check data | The data is checked and the status is saved. | Invoices from €5,000 take the approval loop. Everything below goes straight on. |
 | Wait for approval | The workflow sleeps until you decide. | No code runs while it waits, so waiting costs almost nothing. Other invoices just pass by. |
+| Approved | Approved. The workflow wakes up. | Your decision was the event it was waiting for. |
 | Hand over | The invoice is handed over as a message. | If the ERP is busy or offline, the message waits instead of getting lost. |
 | Book in ERP | The ERP picks up the invoice and books it. | It works at its own pace. The workflow does not wait for it. |
 | ERP retry | The ERP does not answer. Service Bus tries again. | One failed attempt should not cost you an invoice. |
