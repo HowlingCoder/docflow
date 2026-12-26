@@ -1,0 +1,84 @@
+name: deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  id-token: write # needed for the OIDC sign-in to Azure
+  contents: read
+
+concurrency: deploy
+
+env:
+  RESOURCE_GROUP: rg-docflow-dev
+  FUNCTION_APP: func-docflow-dev
+  STATIC_WEB_APP: stapp-docflow-dev
+
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Build
+        working-directory: api
+        run: |
+          npm ci
+          npm run build
+          npm prune --omit=dev
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - uses: Azure/functions-action@v1
+        with:
+          app-name: ${{ env.FUNCTION_APP }}
+          package: api
+          sku: flexconsumption
+          remote-build: false
+      - name: Subscribe the function to new blobs
+        run: |
+          STORAGE=$(az storage account list -g "$RESOURCE_GROUP" --query "[0].name" -o tsv)
+          az deployment group create -g "$RESOURCE_GROUP" -f infra/eventgrid.bicep \
+            -p storageAccountName="$STORAGE" -o none
+
+  web:
+    needs: api
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Build
+        working-directory: web
+        env:
+          VITE_API_BASE_URL: https://func-docflow-dev.azurewebsites.net/api
+        run: |
+          npm ci
+          npm run check
+          npm run lint
+          npm run build
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Read deployment token
+        id: token
+        run: |
+          TOKEN=$(az staticwebapp secrets list -n "$STATIC_WEB_APP" -g "$RESOURCE_GROUP" --query properties.apiKey -o tsv)
+          echo "::add-mask::$TOKEN"
+          echo "value=$TOKEN" >> "$GITHUB_OUTPUT"
+      - uses: Azure/static-web-apps-deploy@v1
+        with:
+          azure_static_web_apps_api_token: ${{ steps.token.outputs.value }}
+          action: upload
+          app_location: web/dist
+          skip_app_build: true
+          skip_api_build: true

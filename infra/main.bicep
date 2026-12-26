@@ -103,3 +103,25 @@ resource serviceBusRoleAssignments 'Microsoft.Authorization/roleAssignments@2022
     }
   }
 ]
+
+module githubIdentity 'modules/githubIdentity.bicep' = {
+  name: 'githubIdentity'
+  params: {
+    name: 'id-${prefix}-${env}'
+    location: location
+  }
+}
+
+// Contributor on this resource group only: enough to deploy code, cannot grant roles
+var contributorRoleId = 'b24988ac-6180-42a0-ab88-20f7382dd24c'
+
+resource githubRoleAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(resourceGroup().id, 'github', contributorRoleId)
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', contributorRoleId)
+    principalId: githubIdentity.outputs.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
+output githubClientId string = githubIdentity.outputs.clientId
