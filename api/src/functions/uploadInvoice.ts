@@ -6,6 +6,10 @@ import {
   output,
 } from "@azure/functions";
 
+const ID_PATTERN =
+  /^(low|high|broken|erpfail)-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const MAX_BODY_BYTES = 1024;
+
 const blobOut = output.storageBlob({
   path: "%INVOICE_CONTAINER%/{invoiceId}.pdf",
   connection: "AzureWebJobsStorage",
@@ -19,17 +23,20 @@ export async function uploadInvoice(
   request: HttpRequest,
   context: InvocationContext,
 ): Promise<HttpResponseInit> {
-  context.log(`Http function processed request for url "${request.url}"`);
+  const { invoiceId } = request.params;
+  if (!ID_PATTERN.test(invoiceId)) {
+    return { status: 400, jsonBody: { message: "Invalid invoiceId" } };
+  }
 
   const buffer = await request.arrayBuffer();
+  if (buffer.byteLength > MAX_BODY_BYTES) {
+    return { status: 413, jsonBody: { message: "Body too large" } };
+  }
 
   context.extraOutputs.set(blobOut, buffer);
-  context.extraOutputs.set(queueOut, { invoiceId: request.params.invoiceId });
+  context.extraOutputs.set(queueOut, { invoiceId });
 
-  return {
-    status: 202,
-    jsonBody: { invoiceId: request.params.invoiceId },
-  };
+  return { status: 202, jsonBody: { invoiceId } };
 }
 
 app.http("uploadInvoice", {
