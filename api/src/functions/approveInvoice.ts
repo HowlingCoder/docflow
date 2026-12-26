@@ -50,7 +50,7 @@ export async function approveInvoice(
 app.http("approveInvoice", {
   methods: ["POST"],
   route: "invoices/{invoiceId}/approval",
-  authLevel: "anonymous",
+  authLevel: "function",
   handler: approveInvoice,
   extraInputs: [df.input.durableClient()],
 });

@@ -35,7 +35,7 @@ export async function uploadInvoice(
 app.http("uploadInvoice", {
   methods: ["POST"],
   route: "invoices/{invoiceId}",
-  authLevel: "anonymous",
+  authLevel: "function",
   handler: uploadInvoice,
   extraOutputs: [blobOut, queueOut],
 });

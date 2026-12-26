@@ -8,3 +8,4 @@ local.settings.json
 # Local notes (cheat sheets etc.), only LEARNINGS.md is tracked
 docs/*
 !docs/LEARNINGS.md
+!docs/frontend-spec.md

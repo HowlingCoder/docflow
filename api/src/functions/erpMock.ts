@@ -8,8 +8,10 @@ app.serviceBusTopic("erpMock", {
   handler: async (message: unknown, context: InvocationContext) => {
     const data = message as InvoiceData;
 
-    if (data.invoiceId.startsWith("erpfail"))
+    if (data.invoiceId.startsWith("erpfail")) {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
       throw new Error(`ERP unavailable for invoice ${data.invoiceId}`);
+    }
 
     context.log(
       `ERP received invoice ${data.invoiceId}, amount ${data.amount}`,
