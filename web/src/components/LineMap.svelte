@@ -4,10 +4,15 @@
   import { invoiceNames } from '../lib/scenarios'
   import StepPopover from './StepPopover.svelte'
 
+  const MAX_SCALE = 1.4
+
   let { snapshot }: { snapshot: Snapshot | null } = $props()
 
   let width = $state(MAP_WIDTH)
-  const scale = $derived(Math.min(1, width / MAP_WIDTH))
+  let windowHeight = $state(MAP_HEIGHT)
+  // Grows on large screens, limited so that the map still fits the window height.
+  const maxScale = $derived(Math.min(MAX_SCALE, Math.max(1, windowHeight / MAP_HEIGHT)))
+  const scale = $derived(Math.min(maxScale, width / MAP_WIDTH))
 
   const invoices = $derived(snapshot?.invoices ?? [])
   const selected = $derived(invoices.find((i) => i.scenario === snapshot?.selected))
@@ -55,6 +60,8 @@
     right: 'right-6 text-right',
   }
 </script>
+
+<svelte:window bind:innerHeight={windowHeight} />
 
 <div class="w-full overflow-hidden">
   <!-- Measured on its own element: its height never changes with the scale. -->
