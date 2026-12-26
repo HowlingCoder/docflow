@@ -79,7 +79,7 @@ Sidebar on the left (about 340 px), map on the right.
 - No route. One state decides what the sidebar shows: the access form or the scenarios.
 - Without a valid code the sidebar holds "DocFlow", one sentence, a field "Access code" and a button "Open demo". The map stays visible but dimmed and cannot be used.
 - An invitation link carries the code after the hash: `https://<site>/#code=<code>`. That part is never sent to the server. Read it once, check it, then remove it from the address bar with `history.replaceState`.
-- `GET /access` checks the code, whether it came from the link, the form or storage. While checking, the button is disabled. The cold start hint applies here too.
+- `GET /access` checks the code, whether it came from the link, the form or storage. While checking, a spinner replaces the form. The cold start hint applies here too.
 - A valid code is kept in `sessionStorage`, so a reload stays signed in and closing the tab signs out.
 - A 401 on any call clears the code, ends the run and shows the form with "This code does not work."
 - The code never appears in the repo, the build or the logs.
