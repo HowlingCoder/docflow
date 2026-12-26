@@ -6,6 +6,7 @@ import {
   output,
 } from "@azure/functions";
 import { recordStep } from "../steps";
+import { tryCountUpload } from "../rateLimit";
 
 const ID_PATTERN =
   /^(low|high|broken|erpfail)-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -32,6 +33,11 @@ export async function uploadInvoice(
   const buffer = await request.arrayBuffer();
   if (buffer.byteLength > MAX_BODY_BYTES) {
     return { status: 413, jsonBody: { message: "Body too large" } };
+  }
+
+  // only valid requests count against the limit
+  if (!(await tryCountUpload())) {
+    return { status: 429, jsonBody: { message: "Too many uploads" } };
   }
 
   await recordStep(invoiceId, "uploaded");

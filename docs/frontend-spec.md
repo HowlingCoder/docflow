@@ -193,7 +193,7 @@ There is no Event Grid emulator, so the dev server sends the event itself.
 
 ## 14. What the API still needs
 
-Not part of the frontend work. As of 26 December 2026 the access keys, `GET /access`, the steps endpoint and records, the €480 amount and the id and body checks are in the repo. The rest of this list is still open.
+Not part of the frontend work. As of 26 December 2026 the access keys, `GET /access`, the steps endpoint and records, the €480 amount, the id and body checks and the hourly limit (100 starts, 429 above it) are in the repo. The rest of this list is still open.
 
 - `authLevel: "function"` instead of `"anonymous"` on every HTTP function. Azure then checks the code itself, no own login code.
 - `GET /access`, which only returns 204.
