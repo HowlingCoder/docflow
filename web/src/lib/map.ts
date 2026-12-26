@@ -1,3 +1,5 @@
+import type { StepName } from './api'
+
 export const MAP_WIDTH = 1044
 export const MAP_HEIGHT = 720
 
@@ -13,6 +15,39 @@ export type StationId =
   | 'parked'
   | 'queue'
   | 'thumbnail'
+
+/** The way of an invoice. Approval and parked are only visited when a step says so. */
+export const route: StationId[] = [
+  'upload',
+  'save',
+  'report',
+  'read',
+  'check',
+  'approval',
+  'handover',
+  'book',
+  'parked',
+]
+export const optionalStations: StationId[] = ['approval', 'parked']
+
+/** Stations an API step stands for. The thumbnail steps run on the side line. */
+export const stepStations: Record<StepName, StationId[]> = {
+  uploaded: ['upload'],
+  announced: ['save', 'report'], // the event only exists because the PDF was saved
+  extracted: ['read'],
+  validated: ['check'],
+  invalid: ['check'],
+  awaitingApproval: ['approval'],
+  approved: ['approval'],
+  rejected: ['approval'],
+  timedOut: ['approval'],
+  published: ['handover'],
+  erpAttempt: ['book'],
+  booked: ['book'],
+  parked: ['parked'],
+  thumbnailQueued: ['queue'],
+  thumbnailCreated: ['thumbnail'],
+}
 
 export interface Station {
   id: StationId

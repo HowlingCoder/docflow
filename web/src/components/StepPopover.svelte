@@ -7,12 +7,12 @@
     text: TextId
     title: string
     /** Set while an invoice waits at this station: shows the decision buttons. */
-    timeLeft?: string
+    waiting: boolean
     /** Invoices stacked at the station, so the popover stays above them. */
     stacked: number
   }
 
-  let { station, text, title, timeLeft, stacked }: Props = $props()
+  let { station, text, title, waiting, stacked }: Props = $props()
 
   const WIDTH = 300
   const left = $derived(Math.min(Math.max(station.x - WIDTH / 2, 8), MAP_WIDTH - WIDTH - 8))
@@ -30,17 +30,21 @@
   <p class="mt-1 font-semibold">{popoverTexts[text].what}</p>
   <p class="mt-1 text-sm text-slate-600 dark:text-slate-400">{popoverTexts[text].why}</p>
 
-  {#if timeLeft}
+  {#if waiting}
     <div class="mt-3 flex items-center gap-2">
-      <!-- Without function until stage 3. -->
+      <!-- Disabled until stage 3. -->
       <button
-        class="rounded-md bg-slate-900 px-3 py-1.5 font-semibold text-white dark:bg-slate-100 dark:text-slate-900"
+        disabled
+        class="disabled:opacity-50 rounded-md bg-slate-900 px-3 py-1.5 font-semibold text-white dark:bg-slate-100 dark:text-slate-900"
         type="button">Approve</button
       >
-      <button class="rounded-md border border-slate-400 px-3 py-1.5 font-semibold dark:border-slate-600" type="button">
+      <button
+        disabled
+        class="rounded-md border border-slate-400 px-3 py-1.5 font-semibold disabled:opacity-50 dark:border-slate-600"
+        type="button"
+      >
         Reject
       </button>
-      <span class="ml-auto text-sm text-slate-600 dark:text-slate-400">{timeLeft} left</span>
     </div>
   {/if}
 </div>

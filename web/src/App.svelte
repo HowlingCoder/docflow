@@ -1,13 +1,11 @@
 <script lang="ts">
   import LineMap from './components/LineMap.svelte'
   import Sidebar from './components/Sidebar.svelte'
-  import { examples } from './lib/example'
-  import type { ChoiceId } from './lib/scenarios'
+  import { access, restoreAccess } from './lib/access.svelte'
+  import { run, snapshot } from './lib/run.svelte'
 
-  // Stage 1: no real check yet, the form only switches the view.
-  let signedIn = $state(false)
-  let choice = $state<ChoiceId | null>(null)
-  const snapshot = $derived(choice ? examples[choice] : null)
+  restoreAccess()
+  const current = $derived(snapshot())
 </script>
 
 <p class="flex min-h-screen items-center justify-center p-8 text-center text-lg lg:hidden">
@@ -15,11 +13,11 @@
 </p>
 
 <div class="hidden min-h-screen lg:flex">
-  <Sidebar {signedIn} {choice} {snapshot} onopen={() => (signedIn = true)} onchoose={(id) => (choice = id)} />
+  <Sidebar snapshot={current} />
   <main class="min-w-0 flex-1 self-center">
-    <div class={['transition-opacity', !signedIn && 'opacity-40']} inert={!signedIn}>
-      {#key choice}
-        <LineMap {snapshot} />
+    <div class={['transition-opacity', !access.signedIn && 'opacity-40']} inert={!access.signedIn}>
+      {#key run.number}
+        <LineMap snapshot={current} />
       {/key}
     </div>
   </main>

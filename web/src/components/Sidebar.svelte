@@ -1,35 +1,25 @@
 <script lang="ts">
-  import type { Snapshot } from '../lib/example'
+  import { access } from '../lib/access.svelte'
+  import { run, startRun, type Snapshot } from '../lib/run.svelte'
   import { scenarios, type ChoiceId } from '../lib/scenarios'
   import AccessForm from './AccessForm.svelte'
   import ThemeSwitch from './ThemeSwitch.svelte'
 
-  interface Props {
-    signedIn: boolean
-    choice: ChoiceId | null
-    snapshot: Snapshot | null
-    onopen: () => void
-    onchoose: (id: ChoiceId) => void
-  }
+  let { snapshot }: { snapshot: Snapshot | null } = $props()
 
-  let { signedIn, choice, snapshot, onopen, onchoose }: Props = $props()
-
-  const current = $derived(scenarios.find((s) => s.id === choice))
+  const current = $derived(scenarios.find((s) => s.id === run.choice))
 
   function phase(id: ChoiceId): string | undefined {
-    if (!snapshot) return
-    if (id !== 'all') return snapshot.invoices.find((i) => i.scenario === id)?.phase
-    if (choice !== 'all') return
-    const done = snapshot.invoices.filter((i) => i.tone === 'booked' || i.tone === 'stopped').length
-    return `${done} of ${snapshot.invoices.length} done`
+    if (id !== run.choice || id === 'all') return
+    return snapshot?.invoices.find((i) => i.scenario === id)?.phase ?? 'Next up'
   }
 </script>
 
 <aside class="flex w-85 shrink-0 flex-col gap-6 bg-slate-50 p-6 dark:bg-slate-900">
   <h1 class="text-3xl font-bold">DocFlow</h1>
 
-  {#if !signedIn}
-    <AccessForm {onopen} />
+  {#if !access.signedIn}
+    <AccessForm />
   {:else}
     <div class="min-h-28">
       {#if current}
@@ -47,13 +37,15 @@
         <button
           class={[
             'flex items-center justify-between gap-3 rounded-md border bg-white px-3 py-2 text-left font-medium dark:bg-slate-950',
-            scenario.id === choice
+            'disabled:opacity-60',
+            scenario.id === run.choice
               ? 'border-slate-900 dark:border-slate-100'
               : 'border-slate-300 dark:border-slate-700',
           ]}
           type="button"
-          aria-pressed={scenario.id === choice}
-          onclick={() => onchoose(scenario.id)}
+          aria-pressed={scenario.id === run.choice}
+          disabled={run.active || scenario.id === 'all'}
+          onclick={() => scenario.id !== 'all' && startRun(scenario.id)}
         >
           {scenario.button}
           {#if phase(scenario.id)}

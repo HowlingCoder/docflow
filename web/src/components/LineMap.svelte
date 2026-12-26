@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Invoice, Snapshot, Tone } from '../lib/example'
+  import type { Invoice, Snapshot, Tone } from '../lib/run.svelte'
   import { lines, MAP_HEIGHT, MAP_WIDTH, station, stations, type StationId } from '../lib/map'
   import { invoiceNames } from '../lib/scenarios'
   import StepPopover from './StepPopover.svelte'
@@ -37,10 +37,12 @@
       title: invoice
         ? `${invoiceNames[invoice.scenario].name} · ${invoiceNames[invoice.scenario].amount}`
         : station(id).name,
-      timeLeft: approval ? snapshot?.timeLeft : undefined,
+      waiting: approval,
       stacked: invoices.filter((i) => i.station === id).length,
     }
   })
+
+  const retry = $derived(invoices.find((i) => i.retry && i.station === 'book')?.phase)
 
   /** Position in the stack of invoices waiting at the same station. */
   function level(index: number): number {
@@ -99,12 +101,14 @@
           ></span>
           <span class={['absolute top-8 whitespace-nowrap leading-tight', labelAlign[s.align]]}>
             <span class="block text-sm font-semibold">{s.name}</span>
-            <span class="block text-xs text-slate-600 dark:text-slate-400">{s.label}</span>
+            <span class="block text-xs text-slate-600 dark:text-slate-400">
+              {(s.id === 'book' && retry) || s.label}
+            </span>
           </span>
         </button>
       {/each}
 
-      {#if snapshot}
+      {#if snapshot?.thumbnail}
         {const at = $derived(station(snapshot.thumbnail))}
         <span
           class="pointer-events-none absolute size-3 -translate-1/2 rounded-full bg-slate-900 dark:bg-slate-100"

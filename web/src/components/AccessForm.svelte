@@ -1,10 +1,11 @@
 <script lang="ts">
-  let { onopen }: { onopen: () => void } = $props()
+  import { access, signIn } from '../lib/access.svelte'
+
   let code = $state('')
 
   function submit(event: SubmitEvent) {
     event.preventDefault()
-    if (code.trim()) onopen()
+    if (code.trim()) void signIn(code.trim())
   }
 </script>
 
@@ -21,8 +22,12 @@
       bind:value={code}
     />
   </label>
+  {#if access.error}
+    <p class="text-sm text-red-700 dark:text-red-400" role="alert">{access.error}</p>
+  {/if}
   <button
-    class="rounded-md bg-slate-900 px-3 py-2 font-semibold text-white dark:bg-slate-100 dark:text-slate-900"
+    disabled={access.checking}
+    class="disabled:opacity-50 rounded-md bg-slate-900 px-3 py-2 font-semibold text-white dark:bg-slate-100 dark:text-slate-900"
     type="submit"
   >
     Open demo
