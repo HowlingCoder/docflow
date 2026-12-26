@@ -1,6 +1,8 @@
 param name string
 param location string
 param storageAccountName string
+param serviceBusConnectionString string
+param frontendUrl string
 param appInsightsConnectionString string
 param approvalTimeoutMinutes int = 1440
 
@@ -52,6 +54,10 @@ resource functionApp 'Microsoft.Web/sites@2025-03-01' = {
       }
     }
     siteConfig: {
+      // only the frontend may call the API from a browser
+      cors: {
+        allowedOrigins: [ frontendUrl ]
+      }
       appSettings: [
         // identity-based connection: no key, the runtime uses the managed identity
         { name: 'AzureWebJobsStorage__accountName', value: storage.name }
@@ -60,6 +66,7 @@ resource functionApp 'Microsoft.Web/sites@2025-03-01' = {
         { name: 'THUMBNAIL_CONTAINER', value: 'thumbnails' }
         { name: 'THUMBNAIL_QUEUE', value: 'thumbnail-jobs' }
         { name: 'APPROVAL_TIMEOUT_MINUTES', value: string(approvalTimeoutMinutes) }
+        { name: 'SERVICE_BUS_CONNECTION__fullyQualifiedNamespace', value: serviceBusConnectionString }
       ]
     }
   }

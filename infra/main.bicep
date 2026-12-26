@@ -13,6 +13,7 @@ var suffix = uniqueString(resourceGroup().id)
 
 // Storage account names: 3-24 chars, lowercase letters and digits only, globally unique
 var storageName = take('${prefix}${env}${suffix}', 24)
+var serviceBusName = take('${prefix}${env}${suffix}', 24)
 
 module storage 'modules/storage.bicep' = {
   name: 'storage'
@@ -30,6 +31,23 @@ module monitoring 'modules/monitoring.bicep' = {
   }
 }
 
+module serviceBus 'modules/serviceBus.bicep' = {
+  name: 'serviceBus'
+  params: {
+    name: serviceBusName
+    location: location
+  }
+}
+
+// Static Web Apps exist only in a few regions, so the location is fixed
+module staticWebApp 'modules/staticWebApp.bicep' = {
+  name: 'staticWebApp'
+  params: {
+    name: 'stapp-${prefix}-${env}'
+    location: 'eastus2'
+  }
+}
+
 module functionApp 'modules/functionApp.bicep' = {
   name: 'functionApp'
   params: {
@@ -37,6 +55,9 @@ module functionApp 'modules/functionApp.bicep' = {
     location: location
     storageAccountName: storage.outputs.name
     appInsightsConnectionString: monitoring.outputs.appInsightsConnectionString
+    serviceBusConnectionString: serviceBus.outputs.fullyQualifiedNamespace
+    frontendUrl: staticWebApp.outputs.url
+    approvalTimeoutMinutes: 2 // short, so the demo can show a timeout
   }
 }
 
@@ -46,14 +67,35 @@ var storageRoleIds = [
   '0a9a7e1f-b9d0-4cc4-a60d-0319b160aaa3' // Table Data Contributor
 ]
 
+var serviceBusRoleIds = [
+  '69a216fc-b8fb-44d8-bc22-1f3c2cd27a39' // Service Bus Data Sender
+  '4f6d3b9b-027b-4f4c-9142-0e5a2a2247e0' // Service Bus Data Receiver
+]
+
 resource storageAccount 'Microsoft.Storage/storageAccounts@2026-09-01' existing = {
   name: storageName
+}
+
+resource serviceBusNamespace 'Microsoft.ServiceBus/namespaces@2024-01-01' existing = {
+  name: serviceBusName
 }
 
 resource roleAssignments 'Microsoft.Authorization/roleAssignments@2022-04-01' = [
   for roleId in storageRoleIds: {
     name: guid(storageAccount.id, roleId)
     scope: storageAccount
+    properties: {
+      roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roleId)
+      principalId: functionApp.outputs.principalId
+      principalType: 'ServicePrincipal'
+    }
+  }
+]
+
+resource serviceBusRoleAssignments 'Microsoft.Authorization/roleAssignments@2022-04-01' = [
+  for roleId in serviceBusRoleIds: {
+    name: guid(serviceBusNamespace.id, roleId)
+    scope: serviceBusNamespace
     properties: {
       roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roleId)
       principalId: functionApp.outputs.principalId
