@@ -54,5 +54,15 @@ resource invoicesTable 'Microsoft.Storage/storageAccounts/tableServices/tables@2
   name: 'invoices'
 }
 
+resource stepsTable 'Microsoft.Storage/storageAccounts/tableServices/tables@2026-09-01' = {
+  parent: tableService
+  name: 'steps'
+}
+
+resource limitsTable 'Microsoft.Storage/storageAccounts/tableServices/tables@2026-09-01' = {
+  parent: tableService
+  name: 'limits'
+}
+
 output name string = storageAccount.name
 output id string = storageAccount.id

@@ -36,3 +36,16 @@ app.serviceBusTopic("erpDeadLetter", {
     await recordStep(data.invoiceId, "parked");
   },
 });
+
+// second subscriber on the same topic: gets its own copy, records no step
+app.serviceBusTopic("accountingMock", {
+  connection: "SERVICE_BUS_CONNECTION",
+  topicName: "invoice-approved",
+  subscriptionName: "accounting",
+  handler: async (message: unknown, context: InvocationContext) => {
+    const data = message as InvoiceData;
+    context.log(
+      `Accounting received invoice ${data.invoiceId}, amount ${data.amount}`,
+    );
+  },
+});

@@ -55,7 +55,7 @@ module functionApp 'modules/functionApp.bicep' = {
     location: location
     storageAccountName: storage.outputs.name
     appInsightsConnectionString: monitoring.outputs.appInsightsConnectionString
-    serviceBusConnectionString: serviceBus.outputs.fullyQualifiedNamespace
+    serviceBusNamespace: serviceBus.outputs.fullyQualifiedNamespace
     frontendUrl: staticWebApp.outputs.url
     approvalTimeoutMinutes: 2 // short, so the demo can show a timeout
   }
