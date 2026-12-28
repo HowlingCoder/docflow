@@ -4,6 +4,8 @@ DocFlow simulates an invoice intake on Azure Serverless, built to learn the plat
 
 Shared access code, demo only. In production this would be Entra ID.
 
+![The demo with four invoices on their way, one waiting for approval](docs/screenshot.png)
+
 ## 1. How it works
 
 ### Upload

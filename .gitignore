@@ -9,3 +9,4 @@ local.settings.json
 docs/*
 !docs/LEARNINGS.md
 !docs/frontend-spec.md
+!docs/screenshot.png
